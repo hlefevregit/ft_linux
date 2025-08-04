@@ -1,0 +1,127 @@
+32 / 64 bits ? -> 64 bits
+Prevoir beaucoup de RAM
+
+.iso vide avec dd. -> Manager de disk
+dd => dd if=/dev/zero of=x.iso bs=4M (bites ecrits a la fois) count=4350 conv=fdatasync status=progress (barre de progression)
+qemu-img create pour du qcow2 -> --preallocation 18g
+
+
+resultat = 4M * 4350 (~18Go)
+
+Lancer une vm avec qemu hda -> qcow de la vm | hdb -> qcow de lfs
+
+!!! init_packagechecker.txt
+
+Partitionning You must use at least 3 different partitions: root, /boot and a swap partition. You
+can, of course, make more partitions if you want to.
+
+
+cfdisk !! /dev/sdb
+cfdisk -> type de bios -> efi (gpt)
+/boot -> 1Go
+/swap -> 2Go
+root -> Le reste
+https://www.linuxfromscratch.org/lfs/view/stable/chapter02/creatingpartition.html
+
+
+Creer le FS 
+mkfs -v -t ext4 /dev/<xxx> --> pour la root mettre le FS ext4 (dernier en vogue)| xxx -> LFS partition
+
+mkswap /dev/<yyy> --> pour le swap | yyy -> Swap partition
+
+export la variable $LFS vers -> /mnt/lfs (export LFS=/mnt/lfs)
+echo 'export LFS=/mnt/lfs' >> ~/.bashrc
+
+Ensuite umask 022
+
+Maintenant il faut monter la partition :
+Dabord creer le mountpoint : mkdir -vp $LFS
+mount -v -t ext4 /dev/<xxx> $LFS
+xxx -> lfs partition
+
+Changer les perms :
+chown root:root $LFS
+chmod 755 $LFS
+
+! Run the mount command without any parameters to see what options are set for the mounted LFS partition. If nosuid and/or nodev are set, the partition must be remounted.
+
+Faire un /etc/fstab /!\ Ne pas sup lfs si fstab est actif
+
+
+Avant dinstaller les packages : en tant que root faire : mkdir -v $LFS/sources
+    chmod -v a+wt $LFS/sources
+    # ici on y installera tous les packages qui sont necessaire sur la vm
+
+    # Essential packages (partial list)
+    wget http://ftp.gnu.org/gnu/binutils/binutils-2.41.tar.xz
+    wget http://ftp.gnu.org/gnu/gcc/gcc-13.2.0/gcc-13.2.0.tar.xz
+    wget https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.1.46.tar.xz
+    wget http://ftp.gnu.org/gnu/glibc/glibc-2.38.tar.xz
+    wget http://ftp.gnu.org/gnu/bash/bash-5.2.15.tar.gz
+
+# Verify checksums
+md5sum -c ../md5sums
+
+Toujours en root, creer le layout -> 
+    mkdir -pv $LFS/{etc,var} $LFS/usr/{bin,lib,sbin}
+
+    for i in bin lib sbin; do
+    ln -sv usr/$i $LFS/$i
+    done
+
+    case $(uname -m) in
+    x86_64) mkdir -pv $LFS/lib64 ;;
+    esac
+
+    # pour compiler les futurs programmes avec un corss compiler
+    mkdir -pv $LFS/tools
+
+
+4.3 Adding a LFS USER
+Pour eviter de tout niquer en root, on va faire un user LFS
+du coup en root :
+    groupadd lfs
+    useradd -s /bin/bash -g lfs -m -k /dev/null lfs
+
+    # -s /bin/bash = bash default shell pour luser lfs
+    # -g lfs = ajout du user lfs dans le groupe lfs
+    # -m = creer un home pour lfs
+    # -k /dev/null = parametre pour eviter une copie possible des fichiers depuis un skeletton directory, on le redirige vers /dev/null plutot que /etc/skel
+    # lfs = le nom du user
+
+    passwd lfs
+    # creer un password pour le user
+
+Et enfin on accorde tous les droits dacces aux repertoires $LFS au user lfs :
+
+    chown -v lfs $LFS/{user{./*},var,etc,tools}
+    case $(uname -m) in
+        x86_64) chown -v lfs $LFS/lib64 ;;
+    esac
+
+Puis go se log avec lfs
+    su - lfs
+
+4.4 SETUP ENV
+
+Go creer un profile bash avec lfs :
+    cat > ~/.bash_profile << "EOF"
+        exec env -i HOME=$HOME TERM=$TERM PS1='\u:\w\$ ' /bin/bash
+    EOF
+
+Cest pour creer un environnenmet vierge mis a part le home, le terminal, et le PS1
+
+Mainntenant on creer notre .bashrc :
+
+! .bashrc.sh !
+
+puis source ~/.bash_profile
+
+
+
+
+
+
+CHROOT -> se connecter dans son disk depuis la vm
+
+
